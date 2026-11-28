@@ -1,0 +1,15 @@
+# Build artifacts
+build/
+build-cmake/
+dist/
+*.o
+*.a
+*.dSYM/
+.DS_Store
+._*
+
+# Temporary test images
+*.img
+/tmp/
+
+.tickets/

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleExecutable</key>
+	<string>Ext4MacFSKitExtension</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.ext4mac.fskit.ext4</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>ext4</string>
+	<key>CFBundlePackageType</key>
+	<string>XPC!</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>EXAppExtensionAttributes</key>
+	<dict>
+		<key>EXExtensionPointIdentifier</key>
+		<string>com.apple.fskit.fsmodule</string>
+		<key>FSSupportsBlockDeviceResources</key>
+		<true/>
+		<key>FSFileSystemType</key>
+		<string>ext4</string>
+		<key>FSName</key>
+		<string>ext4</string>
+		<key>FSPersonalities</key>
+		<dict>
+			<key>ext4</key>
+			<dict>
+				<key>FSName</key>
+				<string>ext4</string>
+				<key>FSSupportsBlockDeviceResources</key>
+				<true/>
+			</dict>
+		</dict>
+	</dict>
+	<key>NSPrincipalClass</key>
+	<string>Ext4MacFileSystem</string>
+</dict>
+</plist>
