@@ -1,8 +1,8 @@
-# ext4mac: Mount Linux ext2 / ext3 / ext4 Drives on macOS
+# ext4mac: read and write support for ext4 mac
 
-**ext4mac** allows your Mac to read and write to Linux drives.
+**ext4mac** allows your Mac to mount Linux ext2 / ext3 / ext4 drives in read only or read and write mode
 
-If you have a Micro SD card or USB drive from a **Raspberry Pi**, **Steam Deck**, **3D printer**, **Linux PC**, or **NAS**, macOS normally cannot open it. ext4mac automatically detects your drive, mounts it, and displays it right on your **Desktop** and in **Finder**—just like any normal USB flash drive.
+If you have a Micro SD card or USB drive from a Linux device like a **Raspberry Pi**, **Steam Deck**, **3D printer**, **Linux PC**, or **NAS**, macOS normally cannot open it. ext4mac automatically detects your drive, mounts it, and displays it right on your **Desktop** and in **Finder**—just like any normal USB flash drive.
 
 No restart required. No disabling System Integrity Protection (SIP). No kernel extensions.
 
