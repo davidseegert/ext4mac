@@ -1,6 +1,9 @@
+MACOSX_DEPLOYMENT_TARGET ?= 15.0
+MIN_MACOS_FLAG = -mmacosx-version-min=$(MACOSX_DEPLOYMENT_TARGET)
+
 CC ?= clang
-CFLAGS ?= -O2 -Wall -D_FILE_OFFSET_BITS=64 -Iinclude -Ilwext4/include
-OBJCFLAGS ?= -O2 -Wall -D_FILE_OFFSET_BITS=64 -Iinclude -fobjc-arc
+CFLAGS ?= -O2 -Wall -D_FILE_OFFSET_BITS=64 -Iinclude -Ilwext4/include $(MIN_MACOS_FLAG)
+OBJCFLAGS ?= -O2 -Wall -D_FILE_OFFSET_BITS=64 -Iinclude -fobjc-arc $(MIN_MACOS_FLAG)
 
 BUILD_DIR ?= build
 BIN_DIR = $(BUILD_DIR)/bin
@@ -13,38 +16,45 @@ TARGETS = $(BIN_DIR)/mount_ext4 $(BIN_DIR)/ext4-automount $(BIN_DIR)/ext4.util $
 all: $(TARGETS) bundle
 
 dist: ARCHS = -arch arm64 -arch x86_64
-dist: CFLAGS = -O2 -Wall -D_FILE_OFFSET_BITS=64 -Iinclude -Ilwext4/include -arch arm64 -arch x86_64
-dist: OBJCFLAGS = -O2 -Wall -D_FILE_OFFSET_BITS=64 -Iinclude -fobjc-arc -arch arm64 -arch x86_64
+dist: CFLAGS = -O2 -Wall -D_FILE_OFFSET_BITS=64 -Iinclude -Ilwext4/include -arch arm64 -arch x86_64 $(MIN_MACOS_FLAG)
+dist: OBJCFLAGS = -O2 -Wall -D_FILE_OFFSET_BITS=64 -Iinclude -fobjc-arc -arch arm64 -arch x86_64 $(MIN_MACOS_FLAG)
 dist: clean all
 	@echo "Creating standalone distribution package..."
-	@mkdir -p dist/bin dist/fs_bundle
-	cp $(BIN_DIR)/mount_ext4 dist/bin/
-	cp $(BIN_DIR)/ext4-automount dist/bin/
-	cp $(BIN_DIR)/ext4.util dist/bin/
-	cp $(BIN_DIR)/newfs_ext4 dist/bin/
-	cp $(BIN_DIR)/ext4ctl dist/bin/
-	cp -R fs_bundle/ext4.fs dist/fs_bundle/
-	cp fs_bundle/com.ext4mac.automount.plist dist/fs_bundle/
-	cp install.sh uninstall.sh README.md LICENSE COPYING.LIB dist/
-	cp lwext4/LICENSE dist/LICENSE.lwext4
-	cp README.md dist/README.txt
+	@rm -rf dist/ext4mac dist/ext4mac-universal.tar.gz
+	@mkdir -p dist/ext4mac/bin dist/ext4mac/fs_bundle dist/ext4mac/licenses
+	cp $(BIN_DIR)/mount_ext4 dist/ext4mac/bin/
+	cp $(BIN_DIR)/ext4-automount dist/ext4mac/bin/
+	cp $(BIN_DIR)/ext4.util dist/ext4mac/bin/
+	cp $(BIN_DIR)/newfs_ext4 dist/ext4mac/bin/
+	cp $(BIN_DIR)/ext4ctl dist/ext4mac/bin/
+	cp -R fs_bundle/ext4.fs dist/ext4mac/fs_bundle/
+	cp fs_bundle/com.ext4mac.automount.plist dist/ext4mac/fs_bundle/
+	cp install.sh uninstall.sh README.md LICENSE dist/ext4mac/
+	cp include/fuse/COPYING.LIB dist/ext4mac/licenses/COPYING.LIB
+	cp lwext4/LICENSE dist/ext4mac/licenses/LICENSE.lwext4
+	cp README.md dist/ext4mac/README.txt
+	chmod 755 dist/ext4mac/install.sh dist/ext4mac/uninstall.sh
 ifneq ($(strip $(CODESIGN_IDENTITY)),)
-	for f in dist/bin/* dist/fs_bundle/ext4.fs/Contents/Resources/*; do \
+	for f in dist/ext4mac/bin/* dist/ext4mac/fs_bundle/ext4.fs/Contents/Resources/*; do \
 		codesign --force --options runtime --sign "$(CODESIGN_IDENTITY)" "$$f"; \
 	done
-	codesign --force --options runtime --sign "$(CODESIGN_IDENTITY)" dist/fs_bundle/ext4.fs
+	codesign --force --options runtime --sign "$(CODESIGN_IDENTITY)" dist/ext4mac/fs_bundle/ext4.fs
 endif
-	COPYFILE_DISABLE=1 tar --exclude='._*' --exclude='.DS_Store' -czf dist/ext4mac-universal.tar.gz -C dist bin fs_bundle install.sh uninstall.sh README.md README.txt LICENSE COPYING.LIB LICENSE.lwext4
+	COPYFILE_DISABLE=1 tar --exclude='._*' --exclude='.DS_Store' -czf dist/ext4mac-universal.tar.gz -C dist ext4mac
 	$(MAKE) dist-source
 	@echo "Distribution package created in dist/"
 
 dist-source:
-	@mkdir -p dist
-	COPYFILE_DISABLE=1 tar --exclude='._*' --exclude='.DS_Store' -czf dist/ext4mac-source.tar.gz \
-		LICENSE COPYING.LIB README.md Makefile CMakeLists.txt install.sh uninstall.sh \
+	@rm -rf dist/ext4mac-source dist/ext4mac-source.tar.gz
+	@mkdir -p dist/ext4mac-source
+	COPYFILE_DISABLE=1 tar --exclude='._*' --exclude='.DS_Store' -cf - \
+		LICENSE README.md Makefile CMakeLists.txt install.sh uninstall.sh \
 		src include fs_bundle/com.ext4mac.automount.plist fs_bundle/ext4.fs/Contents/Info.plist \
 		fskit lwext4/LICENSE lwext4/README.md lwext4/CMakeLists.txt lwext4/Makefile \
-		lwext4/src lwext4/include lwext4/blockdev
+		lwext4/src lwext4/include lwext4/blockdev \
+		| tar -xf - -C dist/ext4mac-source
+	COPYFILE_DISABLE=1 tar --exclude='._*' --exclude='.DS_Store' -czf dist/ext4mac-source.tar.gz -C dist ext4mac-source
+	@rm -rf dist/ext4mac-source
 
 $(BUILD_DIR)/lwext4/%.o: lwext4/src/%.c
 	@mkdir -p $(BUILD_DIR)/lwext4

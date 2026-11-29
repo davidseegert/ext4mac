@@ -2,7 +2,7 @@
 set -e
 
 # ext4mac Standalone Binary Installer
-# For macOS 12+ (Apple Silicon & Intel)
+# For macOS 15+ (Apple Silicon & Intel)
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 

@@ -1,0 +1,161 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-main
+  cancel-in-progress: true
+
+jobs:
+  build-and-release:
+    name: Build & Publish Rolling Latest Release
+    runs-on: macos-15
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "15.0"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run sanitizer tests
+        run: make test-asan
+
+      - name: Build universal release packages
+        run: make dist
+
+      - name: Verify binaries and release archives
+        run: |
+          set -euo pipefail
+          BINS=(
+            dist/ext4mac/bin/mount_ext4
+            dist/ext4mac/bin/ext4-automount
+            dist/ext4mac/bin/ext4.util
+            dist/ext4mac/bin/newfs_ext4
+            dist/ext4mac/bin/ext4ctl
+            dist/ext4mac/fs_bundle/ext4.fs/Contents/Resources/mount_ext4
+            dist/ext4mac/fs_bundle/ext4.fs/Contents/Resources/ext4.util
+            dist/ext4mac/fs_bundle/ext4.fs/Contents/Resources/newfs_ext4
+          )
+
+          for bin in "${BINS[@]}"; do
+            archs="$(lipo -archs "$bin")"
+            echo "$bin: $archs"
+            case " $archs " in
+              *" x86_64 "*) ;;
+              *) echo "Missing x86_64 slice in $bin" >&2; exit 1 ;;
+            esac
+            case " $archs " in
+              *" arm64 "*) ;;
+              *) echo "Missing arm64 slice in $bin" >&2; exit 1 ;;
+            esac
+            if [ "$(vtool -show-build "$bin" | grep -c "minos 15.0")" -ne 2 ]; then
+              echo "Unexpected deployment target in $bin:" >&2
+              vtool -show-build "$bin" >&2
+              exit 1
+            fi
+          done
+
+          tar_list="$(tar -tzf dist/ext4mac-universal.tar.gz)"
+          if printf '%s\n' "$tar_list" | grep -q -vE '^ext4mac(/|$)'; then
+            echo "Unexpected entries outside ext4mac/ in universal tarball" >&2
+            exit 1
+          fi
+
+          EXPECTED_ENTRIES=(
+            "ext4mac/bin/mount_ext4"
+            "ext4mac/bin/ext4-automount"
+            "ext4mac/bin/ext4.util"
+            "ext4mac/bin/newfs_ext4"
+            "ext4mac/bin/ext4ctl"
+            "ext4mac/fs_bundle/ext4.fs/Contents/Info.plist"
+            "ext4mac/fs_bundle/ext4.fs/Contents/Resources/mount_ext4"
+            "ext4mac/fs_bundle/ext4.fs/Contents/Resources/ext4.util"
+            "ext4mac/fs_bundle/ext4.fs/Contents/Resources/newfs_ext4"
+            "ext4mac/fs_bundle/com.ext4mac.automount.plist"
+            "ext4mac/install.sh"
+            "ext4mac/uninstall.sh"
+            "ext4mac/README.md"
+            "ext4mac/LICENSE"
+            "ext4mac/licenses/COPYING.LIB"
+            "ext4mac/licenses/LICENSE.lwext4"
+          )
+
+          for entry in "${EXPECTED_ENTRIES[@]}"; do
+            if ! printf '%s\n' "$tar_list" | grep -Fxq "$entry"; then
+              echo "Missing expected entry in ext4mac-universal.tar.gz: $entry" >&2
+              exit 1
+            fi
+          done
+
+          src_list="$(tar -tzf dist/ext4mac-source.tar.gz)"
+          if printf '%s\n' "$src_list" | grep -q -vE '^ext4mac-source(/|$)'; then
+            echo "Unexpected entries outside ext4mac-source/ in source tarball" >&2
+            exit 1
+          fi
+          if ! printf '%s\n' "$src_list" | grep -Fxq "ext4mac-source/LICENSE"; then
+            echo "Missing ext4mac-source/LICENSE in ext4mac-source.tar.gz" >&2
+            exit 1
+          fi
+
+      - name: Generate checksums
+        working-directory: dist
+        run: shasum -a 256 ext4mac-universal.tar.gz ext4mac-source.tar.gz > SHA256SUMS.txt
+
+      - name: Generate release notes
+        run: |
+          cat > dist/RELEASE_NOTES.md <<EOF
+          Rolling build from \`main\` (${GITHUB_SHA}).
+
+          - **Supported OS:** macOS 15+ (Apple Silicon & Intel universal binaries)
+          - **Assets:**
+            - \`ext4mac-universal.tar.gz\` — executables, \`fs_bundle/\`, \`install.sh\`, \`uninstall.sh\`, \`README.md\`, and license files
+            - \`ext4mac-source.tar.gz\` — corresponding source code (GPLv3 §6)
+            - \`SHA256SUMS.txt\` — SHA-256 checksums
+
+          ### Quick Install
+          \`\`\`bash
+          tar -xzf ext4mac-universal.tar.gz
+          xattr -dr com.apple.quarantine ext4mac
+          cd ext4mac
+          sudo ./install.sh
+          \`\`\`
+
+          *(Release binaries are unsigned; remove \`com.apple.quarantine\` only if you trust this build, or build from source with \`make dist\`.)*
+          EOF
+
+      - name: Update latest tag and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git tag -f latest "${GITHUB_SHA}"
+          git push --force origin refs/tags/latest
+
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest \
+              dist/ext4mac-universal.tar.gz \
+              dist/ext4mac-source.tar.gz \
+              dist/SHA256SUMS.txt \
+              --clobber
+            gh release edit latest \
+              --target "${GITHUB_SHA}" \
+              --title "ext4mac latest" \
+              --notes-file dist/RELEASE_NOTES.md \
+              --latest
+          else
+            gh release create latest \
+              dist/ext4mac-universal.tar.gz \
+              dist/ext4mac-source.tar.gz \
+              dist/SHA256SUMS.txt \
+              --target "${GITHUB_SHA}" \
+              --title "ext4mac latest" \
+              --notes-file dist/RELEASE_NOTES.md \
+              --latest
+          fi
